@@ -72,7 +72,7 @@ button{background:#2563eb;color:#fff;border:0;font-weight:bold;cursor:pointer}
 </div>
 <script>
 // HUSK AT INDSÆTTE DIN EGEN FIREBASE URL HERUNDER:
-var DB="https://https://opgave-styring-default-rtdb.europe-west1.firebasedatabase.app",U={},ME=null,T={},curImg=null,syncTimer=null,DAYS30=30*24*60*60*1000;
+var DB="https://opgave-styring-default-rtdb.europe-west1.firebasedatabase.app",U={},ME=null,T={},curImg=null,syncTimer=null,DAYS30=30*24*60*60*1000;
 try{U=JSON.parse(localStorage.getItem("u")||"{}");ME=JSON.parse(localStorage.getItem("me")||"null");T=JSON.parse(localStorage.getItem("t")||"{}");}catch(e){}
 function save(){try{localStorage.setItem("u",JSON.stringify(U));localStorage.setItem("me",JSON.stringify(ME));localStorage.setItem("t",JSON.stringify(T));}catch(e){}}
 function $(i){return document.getElementById(i);}
