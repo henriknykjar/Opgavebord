@@ -3,21 +3,28 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Opgaveboard v19</title>
+<title>Opgaveboard v21</title>
 <style>
 body{font-family:Arial,sans-serif;background:#f3f4f6;margin:0;padding:15px}
 .card{max-width:500px;margin:0 auto 12px;background:#fff;padding:16px;border-radius:10px;box-shadow:0 2px 5px #0001}
 input,textarea,select,button{width:100%;padding:11px;margin:6px 0;border:1px solid #ccc;border-radius:8px;box-sizing:border-box;font-size:16px}
 button{background:#2563eb;color:#fff;border:0;font-weight:bold;cursor:pointer}
 .red{background:#dc2626;width:auto;padding:8px 12px;font-size:14px}
+.green{background:#16a34a}
 .gray{background:#4b5563}
 .hide{display:none}
 .task{border:1px solid #e5e7eb;padding:12px;border-radius:8px;margin-top:10px}
+.task.done{background:#f8fafc;border-color:#cbd5e1;opacity:0.85}
+.cam-row{display:flex;gap:8px;margin:6px 0}
+.cam-btn{flex:1;background:#f8fafc;color:#1e293b;border:1px dashed #94a3b8;padding:10px;border-radius:8px;text-align:center;cursor:pointer;font-size:14px;font-weight:bold}
+.preview-box{position:relative;margin:8px 0;text-align:center}
+.preview-box img{max-width:100%;max-height:200px;border-radius:8px;border:1px solid #e5e7eb}
+.task img{max-width:100%;border-radius:8px;margin-top:8px;display:block}
 </style>
 </head>
 <body>
 <div class="card" style="display:flex;justify-content:space-between;align-items:center">
-<b>Faelles Opgaver v19 <span id="dot" style="color:red">&#9679;</span></b>
+<b>Faelles Opgaver v21 <span id="dot" style="color:red">●</span></b>
 <button id="outBtn" class="red hide">Log ud</button>
 </div>
 
@@ -43,13 +50,28 @@ button{background:#2563eb;color:#fff;border:0;font-weight:bold;cursor:pointer}
 <div class="card">
 <input id="tTit" placeholder="Ny opgave...">
 <textarea id="tDes" rows="2" placeholder="Detaljer..."></textarea>
+
+<div class="cam-row">
+<label class="cam-btn">📷 Tag billede<input type="file" id="camIn" accept="image/*" capture="environment" class="hide"></label>
+<label class="cam-btn">🖼️ Vælg billede<input type="file" id="galIn" accept="image/*" class="hide"></label>
+</div>
+<div id="prevBox" class="preview-box hide">
+<img id="prevImg" src="">
+<button type="button" id="remImg" class="red" style="display:block;margin:6px auto 0">Fjern billede</button>
+</div>
+
 <button id="tBtn">Tilfoej opgave</button>
 </div>
-<div class="card"><h3>Opgaveliste</h3><div id="list"></div></div>
+
+<div class="card"><h3>Aktive opgaver</h3><div id="list"></div></div>
+<div class="card"><h3>Løste opgaver <small style="color:#6b7280;font-weight:normal">(slettes efter 30 dage)</small></h3><div id="doneList"></div></div>
 </div>
 
 <script>
-var DB="https://firebasedatabase.app",U={},ME=null,T={};
+// HUSK AT INDSÆTTE DIN EGEN FIREBASE URL HERUNDER:
+var DB="https://opgave-styring-default-rtdb.europe-west1.firebasedatabase.app",U={},ME=null,T={},curImg=null;
+var THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;
+
 try{U=JSON.parse(localStorage.getItem("u")||"{}");ME=JSON.parse(localStorage.getItem("me")||"null");T=JSON.parse(localStorage.getItem("t")||"{}");}catch(e){}
 function save(){try{localStorage.setItem("u",JSON.stringify(U));localStorage.setItem("me",JSON.stringify(ME));localStorage.setItem("t",JSON.stringify(T));}catch(e){}}
 function $(i){return document.getElementById(i);}
@@ -60,9 +82,49 @@ return fetch(DB+path,{method:method,headers:{"Content-Type":"application/json"},
 function showLog(){$("regDiv").className="hide";$("logDiv").className="";var s=$("lSel");s.innerHTML="<option value=''>Vaelg navn...</option>";for(var k in U)s.innerHTML+="<option value='"+k+"'>"+U[k].n+"</option>";}
 function showReg(){$("logDiv").className="hide";$("regDiv").className="";}
 function ui(){
-if(ME){$("authBox").className="card hide";$("appBox").className="";$("outBtn").className="red";$("who").textContent=ME.n;draw();loadT();}
+if(ME){$("authBox").className="card hide";$("appBox").className="";$("outBtn").className="red";$("who").textContent=ME.n;cleanOldTasks();draw();loadT();}
 else{$("authBox").className="card";$("appBox").className="hide";$("outBtn").className="red hide";Object.keys(U).length?showLog():showReg();}
 }
+
+// Ryd automatisk løste opgaver ældre end 30 dage
+function cleanOldTasks(){
+var now = Date.now(), changed = false;
+for(var id in T){
+if(T[id].doneAt && (now - T[id].doneAt > THIRTY_DAYS)){
+delete T[id];
+changed = true;
+dbReq("/tasks/"+id+".json","DELETE").catch(function(){});
+}
+}
+if(changed) save();
+}
+
+function handleFile(e){
+var file=e.target.files[0];
+if(!file)return;
+var reader=new FileReader();
+reader.onload=function(ev){
+var img=new Image();
+img.onload=function(){
+var canvas=document.createElement("canvas");
+var maxW=800;
+var scale=img.width>maxW?maxW/img.width:1;
+canvas.width=img.width*scale;
+canvas.height=img.height*scale;
+var ctx=canvas.getContext("2d");
+ctx.drawImage(img,0,0,canvas.width,canvas.height);
+curImg=canvas.toDataURL("image/jpeg",0.7);
+$("prevImg").src=curImg;
+$("prevBox").className="preview-box";
+};
+img.src=ev.target.result;
+};
+reader.readAsDataURL(file);
+}
+$("camIn").onchange=handleFile;
+$("galIn").onchange=handleFile;
+$("remImg").onclick=function(){curImg=null;$("camIn").value="";$("galIn").value="";$("prevBox").className="preview-box hide";};
+
 $("toLog").onclick=function(e){e.preventDefault();showLog();};
 $("toReg").onclick=function(e){e.preventDefault();showReg();};
 $("rBtn").onclick=function(){
@@ -81,20 +143,36 @@ $("outBtn").onclick=function(){ME=null;save();ui();};
 $("tBtn").onclick=function(){
 var t=$("tTit").value.trim(),d=$("tDes").value.trim();
 if(!t)return alert("Skriv en opgave foerst");
-var id="t"+Date.now(),obj={title:t,desc:d,createdBy:ME.n,takenBy:null,expectedTime:null,createdAt:Date.now()};
+var id="t"+Date.now(),obj={title:t,desc:d,img:curImg,createdBy:ME.n,takenBy:null,expectedTime:null,doneAt:null,doneBy:null,createdAt:Date.now()};
 T[id]=obj;save();draw();
-$("tTit").value="";$("tDes").value="";
+$("tTit").value="";$("tDes").value="";$("remImg").onclick();
 dbReq("/tasks/"+id+".json","PUT",obj).then(loadT).catch(function(e){alert("Kunne ikke gemme i Firebase: "+e.message);});
 };
-function loadT(){dbReq("/tasks.json","GET").then(function(d){if(d){T=d;save();draw();}}).catch(function(){});}
+function loadT(){dbReq("/tasks.json","GET").then(function(d){if(d){T=d;cleanOldTasks();save();draw();}}).catch(function(){});}
+
 function draw(){
-var b=$("list");b.innerHTML="";
+var b=$("list"), db=$("doneList");
+b.innerHTML=""; db.innerHTML="";
 var keys=Object.keys(T).reverse();
-if(!keys.length){b.innerHTML="<p style='color:#6b7280'>Ingen opgaver endnu.</p>";return;}
+var activeCount=0, doneCount=0;
+
 keys.forEach(function(id){
-var x=T[id],div=document.createElement("div");div.className="task";
+var x=T[id],div=document.createElement("div");
 var dato=x.createdAt?new Date(x.createdAt).toLocaleString("da-DK"):"";
-div.innerHTML="<b>"+x.title+"</b><br><small style='color:#6b7280'>"+(x.desc||"")+"</small><br><small style='color:#9ca3af'>Oprettet af "+(x.createdBy||"")+" ("+dato+")</small><br>"+(x.takenBy?"<i style='color:#92400e'>Taget af: "+x.takenBy+" ("+(x.expectedTime||"")+")</i>":"<span style='color:green;font-weight:bold'>Ledig</span>");
+var imgHtml=x.img?"<img src='"+x.img+"' alt='Opgavebillede'>":"";
+
+if(x.doneAt){
+doneCount++;
+div.className="task done";
+var doneDato=new Date(x.doneAt).toLocaleDateString("da-DK");
+var daysLeft=Math.max(0, Math.ceil((THIRTY_DAYS - (Date.now() - x.doneAt)) / (24*60*60*1000)));
+div.innerHTML="<s><b>"+x.title+"</b></s><br><small style='color:#6b7280'>"+(x.desc||"")+"</small>"+imgHtml+"<br><small style='color:#16a34a'>✓ Løst af "+(x.doneBy||"")+" d. "+doneDato+" (slettes om "+daysLeft+" dage)</small>";
+db.appendChild(div);
+} else {
+activeCount++;
+div.className="task";
+div.innerHTML="<b>"+x.title+"</b><br><small style='color:#6b7280'>"+(x.desc||"")+"</small>"+imgHtml+"<br><small style='color:#9ca3af'>Oprettet af "+(x.createdBy||"")+" ("+dato+")</small><br>"+(x.takenBy?"<i style='color:#92400e'>Taget af: "+x.takenBy+" ("+(x.expectedTime||"")+")</i>":"<span style='color:green;font-weight:bold'>Ledig</span>");
+
 if(!x.takenBy){
 var i=document.createElement("input");i.placeholder="Hvornaar? (f.eks. Kl. 15)";
 var btn=document.createElement("button");btn.textContent="Tag opgave";
@@ -105,10 +183,21 @@ var rel=document.createElement("button");rel.className="gray";rel.textContent="F
 rel.onclick=function(){T[id].takenBy=null;T[id].expectedTime=null;save();draw();dbReq("/tasks/"+id+".json","PATCH",{takenBy:null,expectedTime:null}).then(loadT);};
 div.appendChild(rel);
 }
-var del=document.createElement("button");del.className="red";del.textContent="Slet";del.style.marginTop="6px";
-del.onclick=function(){delete T[id];save();draw();dbReq("/tasks/"+id+".json","DELETE").then(loadT);};
-div.appendChild(del);b.appendChild(div);
+
+var doneBtn=document.createElement("button");doneBtn.className="green";doneBtn.textContent="✓ Opgave løst";
+doneBtn.onclick=function(){
+var now=Date.now();
+T[id].doneAt=now; T[id].doneBy=ME.n;
+save(); draw();
+dbReq("/tasks/"+id+".json","PATCH",{doneAt:now,doneBy:ME.n}).then(loadT);
+};
+div.appendChild(doneBtn);
+b.appendChild(div);
+}
 });
+
+if(!activeCount) b.innerHTML="<p style='color:#6b7280'>Ingen aktive opgaver.</p>";
+if(!doneCount) db.innerHTML="<p style='color:#6b7280'>Ingen løste opgaver endnu.</p>";
 }
 dbReq("/users.json","GET").then(function(d){if(d){U=d;save();if(!ME)showLog();}}).catch(function(){});
 $("dot").style.color="green";ui();
