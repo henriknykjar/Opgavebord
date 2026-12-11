@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Opgaveboard v31</title>
+<title>Opgaveboard v32</title>
 <style>
 body{font-family:Arial,sans-serif;background:#f3f4f6;margin:0;padding:15px}
 .card{max-width:500px;margin:0 auto 12px;background:#fff;padding:16px;border-radius:10px;box-shadow:0 2px 5px #0001}
@@ -16,11 +16,14 @@ button{background:#2563eb;color:#fff;border:0;font-weight:bold;cursor:pointer}
 .task{border:1px solid #94a3b8;padding:12px;border-radius:8px;margin-top:10px}
 .task:nth-child(odd){background:#ffffff;border-left:6px solid #1d4ed8}
 .task:nth-child(even){background:#dbeafe;border-left:6px solid #3b82f6}
+.task.transport{background:#ffedd5 !important;border:1px solid #f97316;border-left:6px solid #f97316 !important}
 .task.done{opacity:0.92}
 .task.done:nth-child(odd){background:#f8fafc;border-left:6px solid #15803d}
 .task.done:nth-child(even){background:#dcfce7;border-left:6px solid #22c55e}
 .btn-row{display:flex;gap:8px;margin-top:6px}
 .btn-row button{flex:1;margin:0;padding:10px 6px;font-size:15px}
+.btn-row .cat-btn{flex:0 0 auto;width:auto;background:#e5e7eb;color:#374151;padding:10px 14px;font-size:14px}
+.btn-row .cat-btn.active{background:#f97316;color:#fff}
 .cam-row{display:flex;gap:8px;margin:6px 0}
 .cam-btn{flex:1;background:#f8fafc;color:#1e293b;border:1px dashed #94a3b8;padding:10px;border-radius:8px;text-align:center;cursor:pointer;font-size:14px;font-weight:bold}
 .preview-box{position:relative;margin:8px 0;text-align:center}
@@ -33,7 +36,7 @@ button{background:#2563eb;color:#fff;border:0;font-weight:bold;cursor:pointer}
 <body>
 <div id="imgModal" class="modal hide" onclick="this.classList.add('hide')"><img id="modalImg" src=""></div>
 <div class="card" style="display:flex;justify-content:space-between;align-items:center">
-<b>Fælles Opgaver v31 <span id="dot" style="color:red">●</span></b>
+<b>Fælles Opgaver v32 <span id="dot" style="color:red">●</span></b>
 <button id="outBtn" class="red hide">Log ud</button>
 </div>
 <div id="authBox" class="card">
@@ -65,14 +68,17 @@ button{background:#2563eb;color:#fff;border:0;font-weight:bold;cursor:pointer}
 <img id="prevImg" src="">
 <button type="button" id="remImg" class="red" style="display:block;margin:6px auto 0">Fjern billede</button>
 </div>
+<div class="btn-row">
+<button type="button" id="tCatBtn" class="cat-btn">Transport</button>
 <button id="tBtn">Tilføj opgave</button>
+</div>
 </div>
 <div class="card"><h3>Aktive opgaver</h3><div id="list"></div></div>
 <div class="card"><h3>Løste opgaver <small style="color:#6b7280;font-weight:normal">(slettes efter 30 dage)</small></h3><div id="doneList"></div></div>
 </div>
 <script>
 // HUSK AT INDSÆTTE DIN EGEN FIREBASE URL HERUNDER:
-var DB="https://opgave-styring-default-rtdb.europe-west1.firebasedatabase.app",U={},ME=null,T={},curImg=null,syncTimer=null,DAYS30=30*24*60*60*1000;
+var DB="https://opgave-styring-default-rtdb.europe-west1.firebasedatabase.app",U={},ME=null,T={},curImg=null,isTrans=false,syncTimer=null,DAYS30=30*24*60*60*1000;
 try{U=JSON.parse(localStorage.getItem("u")||"{}");ME=JSON.parse(localStorage.getItem("me")||"null");T=JSON.parse(localStorage.getItem("t")||"{}");}catch(e){}
 function save(){try{localStorage.setItem("u",JSON.stringify(U));localStorage.setItem("me",JSON.stringify(ME));localStorage.setItem("t",JSON.stringify(T));}catch(e){}}
 function $(i){return document.getElementById(i);}
@@ -120,11 +126,15 @@ if(!U[id]||U[id].p!=p)return alert("Forkert kode");
 ME={id:id,n:U[id].n};save();$("lPin").value="";ui();
 };
 $("outBtn").onclick=function(){ME=null;save();ui();};
+$("tCatBtn").onclick=function(){
+isTrans=!isTrans;
+this.className="cat-btn"+(isTrans?" active":"");
+};
 $("tBtn").onclick=function(){
-var t=$("tTit").value.trim(),d=$("tDes").value.trim();
+var t=$("tTit").value.trim(),d=$("tDes").value.trim(),c=isTrans?"transport":"anden";
 if(!t)return alert("Skriv en opgave først");
-var id="t"+Date.now(),obj={title:t,desc:d,img:curImg,createdBy:ME.n,takenBy:null,expectedTime:null,doneAt:null,doneBy:null,createdAt:Date.now()};
-T[id]=obj;save();draw();$("tTit").value="";$("tDes").value="";$("remImg").onclick();
+var id="t"+Date.now(),obj={title:t,desc:d,category:c,img:curImg,createdBy:ME.n,takenBy:null,expectedTime:null,doneAt:null,doneBy:null,createdAt:Date.now()};
+T[id]=obj;save();draw();$("tTit").value="";$("tDes").value="";$("remImg").onclick();isTrans=false;$("tCatBtn").className="cat-btn";
 dbReq("/tasks/"+id+".json","PUT",obj).then(loadT).catch(function(e){alert("Kunne ikke gemme i Firebase: "+e.message);});
 };
 function loadT(){
@@ -150,8 +160,9 @@ var uBtn=document.createElement("button");uBtn.className="gray";uBtn.textContent
 uBtn.onclick=function(){T[id].doneAt=null;T[id].doneBy=null;save();draw();dbReq("/tasks/"+id+".json","PATCH",{doneAt:null,doneBy:null}).then(loadT);};
 div.appendChild(uBtn);db.appendChild(div);
 }else{
-ac++;div.className="task";
-div.innerHTML="<b>"+x.title+"</b><br><small style='color:#4b5563'>"+(x.desc||"")+"</small>"+imgHtml+"<br><small style='color:#6b7280'>Oprettet af "+(x.createdBy||"")+" ("+dato+")</small><br>"+(x.takenBy?"<i style='color:#92400e;font-weight:bold'>Taget af: "+x.takenBy+" ("+(x.expectedTime||"")+")</i>":"<span style='color:#16a34a;font-weight:bold'>Ledig</span>");
+ac++;div.className="task"+(x.category==="transport"?" transport":"");
+var badge=x.category==="transport"?"<span style='display:inline-block;background:#f97316;color:#fff;font-size:12px;font-weight:bold;padding:2px 8px;border-radius:999px;margin-bottom:4px'>Transport</span><br>":"";
+div.innerHTML=badge+"<b>"+x.title+"</b><br><small style='color:#4b5563'>"+(x.desc||"")+"</small>"+imgHtml+"<br><small style='color:#6b7280'>Oprettet af "+(x.createdBy||"")+" ("+dato+")</small><br>"+(x.takenBy?"<i style='color:#92400e;font-weight:bold'>Taget af: "+x.takenBy+" ("+(x.expectedTime||"")+")</i>":"<span style='color:#16a34a;font-weight:bold'>Ledig</span>");
 var row=document.createElement("div");row.className="btn-row";
 if(!x.takenBy){
 var inp=document.createElement("input");inp.placeholder="Hvornår? (f.eks. Kl. 15)";inp.dataset.ti="1";div.appendChild(inp);
